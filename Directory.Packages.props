@@ -1,6 +1,13 @@
 <Project>
+  <PropertyGroup>
+    <!-- Pin vulnerable transitive packages (below) to patched versions via CPM. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
+    <!-- Transitive of Microsoft.AspNetCore.OpenApi; pinned to a patched version
+         (GHSA-v5pm-xwqc-g5wc / NU1903 — 2.0.0 is a known high-severity vuln). -->
+    <PackageVersion Include="Microsoft.OpenApi" Version="2.9.0" />
     <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.9">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
