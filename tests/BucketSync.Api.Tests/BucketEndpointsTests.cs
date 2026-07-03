@@ -59,6 +59,33 @@ public class BucketEndpointsTests
     }
 
     [Fact]
+    public async Task Commit_responses_are_camelCase_on_both_200_and_409()
+    {
+        // Regression: the 200 path (Results.Ok) serialized camelCase but the 409 path
+        // (Results.Json with an explicit source-gen JsonTypeInfo) came out PascalCase.
+        // Case-insensitive .NET clients tolerate it; case-sensitive (JS) clients break.
+        // Assert the RAW wire casing — deserializing into the C# record hides the bug.
+        await using var f = new WebApplicationFactory<Program>();
+        var c = await AuthedClientAsync(f);
+
+        var ok = await c.PostAsJsonAsync("/v1/bucket/commit", new CommitRequest(new[] { Put("k", 0, new byte[] { 1 }) }));
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        var okJson = await ok.Content.ReadAsStringAsync();
+        Assert.Contains("\"committed\"", okJson);
+        Assert.DoesNotContain("\"Committed\"", okJson);
+
+        var conflict = await c.PostAsJsonAsync("/v1/bucket/commit", new CommitRequest(new[] { Put("k", 0, new byte[] { 9 }) })); // stale
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        var conflictJson = await conflict.Content.ReadAsStringAsync();
+        Assert.Contains("\"committed\"", conflictJson);
+        Assert.Contains("\"conflicts\"", conflictJson);
+        Assert.Contains("\"currentVersion\"", conflictJson);
+        Assert.DoesNotContain("\"Committed\"", conflictJson);
+        Assert.DoesNotContain("\"Conflicts\"", conflictJson);
+        Assert.DoesNotContain("\"CurrentVersion\"", conflictJson);
+    }
+
+    [Fact]
     public async Task Commit_with_malformed_base64_value_returns_400()
     {
         await using var f = new WebApplicationFactory<Program>();
