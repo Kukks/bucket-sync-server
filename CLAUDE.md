@@ -24,7 +24,7 @@ Delegate Generator + a source-generated `JsonSerializerContext`); GitHub Actions
 (`.github/workflows/ci.yml`) builds/tests and publishes the AOT image to GHCR on `main`.
 **Reproducible build:** per-project `packages.lock.json` (locked-mode in CI), exact SDK pin
 (`global.json`), digest-pinned base images, deterministic IL — verified byte-identical across clean
-rebuilds. Full suite **118/0** (Docker required for the Postgres/e2e tests). Pushed to
+rebuilds. Full suite **134/0** (Docker required for the Postgres/e2e tests). Pushed to
 **`github.com/Kukks/bucket-sync-server`** (public; CI green). Deferred-by-choice (YAGNI, not blocking):
 incremental bucket content-hash, `challenges` cleanup/index, `last_seen` write throttling.
 

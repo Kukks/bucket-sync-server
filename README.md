@@ -31,6 +31,20 @@ dotnet run --project src/BucketSync.Api
 
 Migrations are applied automatically at startup when `Backend=Postgres`.
 
+### CORS
+
+No CORS headers are sent unless `Cors__AllowedOrigins` is set, so an unconfigured server behaves
+exactly as it did before the setting existed. Set it to a comma-separated origin list, or `*`:
+
+```bash
+Cors__AllowedOrigins="https://wallet.example,https://admin.example" \
+dotnet run --project src/BucketSync.Api
+```
+
+Credentials are deliberately never enabled: clients authenticate with an explicit `Authorization`
+header rather than cookies, so a wildcard origin stays legal. Preflight accepts any request header,
+which covers `Authorization` and SSE's `Last-Event-ID`.
+
 ## Docker
 
 Two images are provided. Both listen on `:8080`, run as a non-root user, and default to the
@@ -60,8 +74,9 @@ CI builds and tests on every push and publishes the **NativeAOT** image to GHCR 
 ## Protocol (v1)
 
 The full machine-readable spec is generated at build time to [`docs/openapi.json`](docs/openapi.json)
-(OpenAPI 3.1). There is no runtime `/openapi` endpoint — runtime schema generation isn't
-NativeAOT-safe, so the document is produced at build instead.
+(OpenAPI 3.1), including every response status code and body schema — the 409 CAS-conflict body
+included. There is no runtime `/openapi` endpoint — runtime schema generation isn't NativeAOT-safe,
+so the document is produced at build instead.
 
 | Method | Route | Auth | Purpose |
 |---|---|---|---|
