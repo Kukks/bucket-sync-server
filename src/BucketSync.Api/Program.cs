@@ -40,12 +40,34 @@ else
     builder.Services.AddSingleton<ISessionStore, InMemorySessionStore>();
 }
 
+// Optional CORS. Nothing is registered unless Cors:AllowedOrigins is set (comma-separated origins,
+// or "*"), so an unconfigured deployment sends exactly the headers it always did. Credentials are
+// deliberately NOT enabled: clients authenticate with an explicit Authorization header rather than
+// cookies, so they work under "*" — and AllowAnyOrigin with credentials is illegal anyway.
+var corsOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+if (corsOrigins.Length > 0)
+{
+    builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+    {
+        if (corsOrigins.Contains("*")) p.AllowAnyOrigin();
+        else p.WithOrigins(corsOrigins);
+        // Any header so Authorization and SSE's Last-Event-ID both pass preflight.
+        p.AllowAnyHeader().AllowAnyMethod();
+    }));
+}
+
 var app = builder.Build();
+
+if (corsOrigins.Length > 0) app.UseCors();
 
 if (string.Equals(backend, "Postgres", StringComparison.OrdinalIgnoreCase))
     await Migrations.ApplyAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 
-app.MapGet("/health", () => Results.Ok(new HealthResponse("ok")));
+// Results.Ok/Json return an untyped IResult, so the build-time OpenAPI generator cannot infer a
+// response body from the handler alone — every endpoint below declares its responses explicitly
+// with .Produces so docs/openapi.json documents what clients actually receive (including the 409).
+app.MapGet("/health", () => Results.Ok(new HealthResponse("ok"))).Produces<HealthResponse>();
 
 // ---- auth: pluggable schemes (challenge -> register/verify -> opaque bearer + session) ----
 var auth = app.MapGroup("/v1/auth");
@@ -54,7 +76,7 @@ auth.MapPost("/schnorr/challenge", async (IChallengeStore challenges, Cancellati
 {
     var c = await challenges.IssueAsync("schnorr", ct);
     return Results.Ok(new ChallengeResponse(c.Nonce, c.ExpiresAt));
-});
+}).Produces<ChallengeResponse>();
 
 // register — no bearer: create a bucket for a brand-new pubkey; bearer: add this pubkey to my bucket.
 auth.MapPost("/schnorr/register", async (SchnorrAuthRequest req, HttpContext http, IChallengeStore challenges,
@@ -67,7 +89,11 @@ auth.MapPost("/schnorr/register", async (SchnorrAuthRequest req, HttpContext htt
         return await authsvc.AddCredentialAsync(bucketId, cred, ct) ? Results.NoContent() : Results.Conflict();
     var session = await authsvc.CreateBucketAsync(cred, req.Device, ct);
     return session is null ? Results.Conflict() : Results.Ok(new TokenResponse(session.Token, session.ExpiresAt));
-});
+})
+    .Produces<TokenResponse>()                              // created a bucket
+    .Produces(StatusCodes.Status204NoContent)               // added the credential to an existing bucket
+    .Produces(StatusCodes.Status401Unauthorized)            // proof failed
+    .Produces(StatusCodes.Status409Conflict);               // credential already registered
 
 // verify — authenticate an already-registered pubkey.
 auth.MapPost("/schnorr/verify", async (SchnorrAuthRequest req, IChallengeStore challenges,
@@ -77,13 +103,15 @@ auth.MapPost("/schnorr/verify", async (SchnorrAuthRequest req, IChallengeStore c
     if (cred is null) return Results.Unauthorized();
     var session = await authsvc.AuthenticateAsync(cred, req.Device, ct);
     return session is null ? Results.Unauthorized() : Results.Ok(new TokenResponse(session.Token, session.ExpiresAt));
-});
+})
+    .Produces<TokenResponse>()
+    .Produces(StatusCodes.Status401Unauthorized);           // unknown credential or bad proof
 
 auth.MapPost("/passkey/challenge", async (IChallengeStore challenges, PasskeyAuthScheme scheme, CancellationToken ct) =>
 {
     var c = await challenges.IssueAsync("passkey", ct);
     return Results.Ok(new PasskeyChallengeResponse(c.Nonce, scheme.RpId, c.ExpiresAt));
-});
+}).Produces<PasskeyChallengeResponse>();
 
 // register — create ceremony. no bearer: create a bucket; bearer: add the passkey to my bucket.
 auth.MapPost("/passkey/register", async (PasskeyRegisterRequest req, HttpContext http, IChallengeStore challenges,
@@ -102,7 +130,12 @@ auth.MapPost("/passkey/register", async (PasskeyRegisterRequest req, HttpContext
         return await authsvc.AddCredentialAsync(bucketId, cred, ct) ? Results.NoContent() : Results.Conflict();
     var session = await authsvc.CreateBucketAsync(cred, req.Device, ct);
     return session is null ? Results.Conflict() : Results.Ok(new TokenResponse(session.Token, session.ExpiresAt));
-});
+})
+    .Produces<TokenResponse>()
+    .Produces(StatusCodes.Status204NoContent)
+    .Produces(StatusCodes.Status400BadRequest)              // malformed base64url fields
+    .Produces(StatusCodes.Status401Unauthorized)
+    .Produces(StatusCodes.Status409Conflict);
 
 // verify — get ceremony: authenticate with a registered passkey.
 auth.MapPost("/passkey/verify", async (PasskeyVerifyRequest req, IChallengeStore challenges,
@@ -120,29 +153,41 @@ auth.MapPost("/passkey/verify", async (PasskeyVerifyRequest req, IChallengeStore
     if (!scheme.VerifyAssertion(clientData, authData, sig, stored.PublicKey, challenge)) return Results.Unauthorized();
     var session = await authsvc.AuthenticateAsync(stored, req.Device, ct);
     return session is null ? Results.Unauthorized() : Results.Ok(new TokenResponse(session.Token, session.ExpiresAt));
-});
+})
+    .Produces<TokenResponse>()
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status401Unauthorized);
 
 auth.MapDelete("/session", async (HttpContext http, ISessionStore sessions, CancellationToken ct) =>
 {
     var token = BearerAuthFilter.ExtractBearer(http.Request)!; // filter guarantees non-null
     await sessions.RevokeAsync(token, ct);
     return Results.NoContent();
-}).AddEndpointFilter<BearerAuthFilter>();
+}).AddEndpointFilter<BearerAuthFilter>()
+    .Produces(StatusCodes.Status204NoContent)
+    .Produces(StatusCodes.Status401Unauthorized);
 
 // ---- bucket ----
 var bucket = app.MapGroup("/v1/bucket").AddEndpointFilter<BearerAuthFilter>();
+// Every endpoint below also declares 401 (the bearer filter can short-circuit any of them). Stated
+// per endpoint rather than once on the group: a group-level ProducesResponseTypeMetadata compiles
+// but never reaches the generated document, so the repetition is what actually documents it.
 bucket.MapGet("/head", async (HttpContext http, IBucketStore store, CancellationToken ct) =>
 {
     var b = (string)http.Items[BearerAuthFilter.BucketIdItem]!;
     var head = await store.GetHeadAsync(b, ct);
     return Results.Ok(new HeadResponse(head.CurrentSeq, head.ContentHash));
-});
+})
+    .Produces<HeadResponse>()
+    .Produces(StatusCodes.Status401Unauthorized);
 bucket.MapPost("/get", async (HttpContext http, GetRequest req, IBucketStore store, CancellationToken ct) =>
 {
     var b = (string)http.Items[BearerAuthFilter.BucketIdItem]!;
     var entries = await store.GetBatchAsync(b, req.Keys, ct);
     return Results.Ok(new EntriesResponse(entries.Select(EntryDto.From).ToList()));
-});
+})
+    .Produces<EntriesResponse>()
+    .Produces(StatusCodes.Status401Unauthorized);
 bucket.MapPost("/commit", async (HttpContext http, CommitRequest req, SyncService sync, CancellationToken ct) =>
 {
     var b = (string)http.Items[BearerAuthFilter.BucketIdItem]!;
@@ -153,20 +198,28 @@ bucket.MapPost("/commit", async (HttpContext http, CommitRequest req, SyncServic
     return result.Committed
         ? Results.Ok(body)
         : Results.Json(body, AppJsonContext.Default.CommitResponse, statusCode: StatusCodes.Status409Conflict);
-});
+})
+    .Produces<CommitResponse>()
+    .Produces<CommitResponse>(StatusCodes.Status409Conflict)
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status401Unauthorized);
 bucket.MapGet("/diff", async (HttpContext http, long since, int? limit, IBucketStore store, CancellationToken ct) =>
 {
     var b = (string)http.Items[BearerAuthFilter.BucketIdItem]!;
     var page = await store.DiffAsync(b, since, limit ?? 100, ct);
     return Results.Ok(new DiffResponse(page.Entries.Select(EntryDto.From).ToList(), page.NextSeq, page.HasMore));
-});
+})
+    .Produces<DiffResponse>()
+    .Produces(StatusCodes.Status401Unauthorized);
 // Time-based audit query (approximate — NOT a sync cursor; use /diff with the seq cursor for sync).
 bucket.MapGet("/changes", async (HttpContext http, DateTimeOffset since, int? limit, IBucketStore store, CancellationToken ct) =>
 {
     var b = (string)http.Items[BearerAuthFilter.BucketIdItem]!;
     var page = await store.ChangesSinceAsync(b, since, limit ?? 100, ct);
     return Results.Ok(new ChangesResponse(page.Entries.Select(EntryDto.From).ToList(), page.NextSince, page.HasMore));
-});
+})
+    .Produces<ChangesResponse>()
+    .Produces(StatusCodes.Status401Unauthorized);
 bucket.MapGet("/stream", async (HttpContext http, SyncService sync, CancellationToken ct) =>
 {
     var b = (string)http.Items[BearerAuthFilter.BucketIdItem]!;
@@ -184,7 +237,11 @@ bucket.MapGet("/stream", async (HttpContext http, SyncService sync, Cancellation
         }
     }
     catch (OperationCanceledException) { /* client disconnected */ }
-});
+})
+    // Typed as string purely so the media type lands in the document — Produces omits `content`
+    // entirely when the response type is null, which would hide that this is an event stream.
+    .Produces<string>(StatusCodes.Status200OK, contentType: "text/event-stream")
+    .Produces(StatusCodes.Status401Unauthorized);
 
 app.Run();
 
