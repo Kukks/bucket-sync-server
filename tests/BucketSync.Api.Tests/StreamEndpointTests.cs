@@ -44,7 +44,7 @@ public class StreamEndpointTests
         await Task.Delay(100, cts.Token);
 
         var commit = await writer.PostAsJsonAsync("/v1/bucket/commit",
-            new CommitRequest(new[] { new WriteOpDto("k", 0, "cse-v1", Convert.ToBase64String(new byte[] { 1 }), false) }), cts.Token);
+            new CommitRequest(new[] { new WriteOpDto("k", 0, "cse-v2", Convert.ToBase64String(new byte[] { 1 }), false) }), cts.Token);
         commit.EnsureSuccessStatusCode();
 
         // Now the commit has fired. The SSE endpoint will write "id: 1\ndata: 1\n\n" and flush,

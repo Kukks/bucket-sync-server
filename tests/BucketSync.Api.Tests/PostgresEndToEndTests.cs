@@ -11,7 +11,7 @@ public class PostgresEndToEndTests : IClassFixture<PostgresApiFactory>
     public PostgresEndToEndTests(PostgresApiFactory f) => _factory = f;
 
     private static WriteOpDto Put(string k, long v, byte[] val) =>
-        new(k, v, "cse-v1", Convert.ToBase64String(val), false);
+        new(k, v, "cse-v2", Convert.ToBase64String(val), false);
 
     [Fact]
     public async Task Full_sync_loop_over_postgres()

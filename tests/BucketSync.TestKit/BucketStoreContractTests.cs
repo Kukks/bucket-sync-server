@@ -11,10 +11,10 @@ public abstract class BucketStoreContractTests
     protected abstract Task<IBucketStore> NewStoreAsync();
 
     protected static WriteOp Put(string key, long expectedVersion, byte[] value) =>
-        new(key, expectedVersion, "cse-v1", value, Delete: false);
+        new(key, expectedVersion, "cse-v2", value, Delete: false);
 
     protected static WriteOp Del(string key, long expectedVersion) =>
-        new(key, expectedVersion, "cse-v1", Array.Empty<byte>(), Delete: true);
+        new(key, expectedVersion, "cse-v2", Array.Empty<byte>(), Delete: true);
 
     [Fact]
     public async Task Head_of_fresh_bucket_is_seq0_and_empty_hash()

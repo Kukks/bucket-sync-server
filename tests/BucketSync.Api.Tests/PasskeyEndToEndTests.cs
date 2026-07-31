@@ -78,7 +78,7 @@ public class PasskeyEndToEndTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", schnorrToken);
         var value = Convert.ToBase64String(new byte[] { 1, 2, 3 });
         var commit = await client.PostAsJsonAsync("/v1/bucket/commit",
-            new CommitRequest(new[] { new WriteOpDto("k", 0, "cse-v1", value, false) }));
+            new CommitRequest(new[] { new WriteOpDto("k", 0, "cse-v2", value, false) }));
         Assert.Equal(HttpStatusCode.OK, commit.StatusCode);
 
         // 2) add a passkey to THIS bucket (authenticated register -> 204)

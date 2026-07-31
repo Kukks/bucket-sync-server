@@ -17,7 +17,7 @@ public class BucketEndpointsTests
     }
 
     private static WriteOpDto Put(string k, long v, byte[] val) =>
-        new(k, v, "cse-v1", Convert.ToBase64String(val), false);
+        new(k, v, "cse-v2", Convert.ToBase64String(val), false);
 
     [Fact]
     public async Task Commit_then_head_get_diff_round_trips()
@@ -91,7 +91,7 @@ public class BucketEndpointsTests
         await using var f = new WebApplicationFactory<Program>();
         var c = await AuthedClientAsync(f);
 
-        var badOp = new WriteOpDto("vtxo:bad", 0, "cse-v1", "not!base64!!", false);
+        var badOp = new WriteOpDto("vtxo:bad", 0, "cse-v2", "not!base64!!", false);
         var resp = await c.PostAsJsonAsync("/v1/bucket/commit", new CommitRequest(new[] { badOp }));
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
@@ -105,7 +105,7 @@ public class BucketEndpointsTests
         // A non-delete write op with a null value is a malformed request (must be 400, not 200/500).
         var resp = await c.PostAsJsonAsync("/v1/bucket/commit", new
         {
-            ops = new[] { new { key = "vtxo:null", expectedVersion = 0L, scheme = "cse-v1", value = (string?)null, delete = false } }
+            ops = new[] { new { key = "vtxo:null", expectedVersion = 0L, scheme = "cse-v2", value = (string?)null, delete = false } }
         });
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
