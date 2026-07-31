@@ -60,6 +60,24 @@ public class CseV2EnvelopeTests
         Assert.ThrowsAny<CryptographicException>(() => CseV2Envelope.Open(tampered, kwk, Key));
     }
 
+    /// <summary>
+    /// AesGcm accepts 16- and 24-byte keys, so without an explicit guard Open would
+    /// decrypt envelopes wrapped under AES-128/192 — weaker than this scheme permits,
+    /// and something Seal refuses to produce. Both ends must enforce the same contract.
+    /// </summary>
+    [Theory]
+    [InlineData(16)]
+    [InlineData(24)]
+    public void Rejects_a_key_wrapping_key_that_is_not_32_bytes(int length)
+    {
+        var shortKey = RandomNumberGenerator.GetBytes(length);
+        var envelope = CseV2Envelope.Seal(Encoding.UTF8.GetBytes("x"), Kwk(), Key);
+
+        Assert.Throws<ArgumentException>(
+            () => CseV2Envelope.Seal(Encoding.UTF8.GetBytes("x"), shortKey, Key));
+        Assert.Throws<ArgumentException>(() => CseV2Envelope.Open(envelope, shortKey, Key));
+    }
+
     [Fact]
     public void Envelope_advertises_scheme()
     {

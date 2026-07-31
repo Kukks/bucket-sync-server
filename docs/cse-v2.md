@@ -124,7 +124,8 @@ must **fail**; that is the binding working.
 ## Notes & guarantees
 
 - **Integrity / tamper-evidence** comes from GCM auth tags — flipping any ciphertext byte makes `Open` throw. There is no separate signature on the envelope.
-- **Key binding**: the data tag covers `AAD(key)`, so an envelope only opens under the bucket key it was sealed for. This is what a malicious server cannot forge without the KWK.
+- **Key binding**: the data tag covers `AAD(key)`, so an envelope only opens under the bucket key it was sealed for. A server can still *return* the wrong record — nothing prevents that — but the client detects it, because it authenticates against the key it asked for. Detection, not prevention.
+- **Keys are not secret.** The server stores bucket keys in clear (it needs them for per-key CAS), and they are often structural — `contract:{script}` carries the script. Keys are metadata; only values are confidential.
 - **No rollback protection**: see [What changed](#what-changed-from-cse-v1). A server can still serve a stale-but-genuine envelope for the right key.
 - **DEK granularity** (per-record vs per-bucket) is a client choice — the server is agnostic; it only ever sees the opaque bytes.
 - **Forward path**: `ecdh-tee-v1` (Phase 2) adds a second `recipients[]` entry (the enclave's ECDH-wrapped DEK) so recovery is possible without the seed; the record shape doesn't change, so the server needs no migration. A TEE recipient wraps the same DEK, so the data AAD is unaffected.

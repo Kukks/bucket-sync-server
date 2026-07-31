@@ -96,6 +96,12 @@ public static class CseV2Envelope
     {
         ArgumentNullException.ThrowIfNull(envelopeBytes);
         ArgumentNullException.ThrowIfNull(key);
+        // Same 32-byte contract as Seal. AesGcm also accepts 16- and 24-byte keys, so
+        // without this Open would decrypt envelopes wrapped under AES-128/192 — a
+        // weaker format than this scheme allows, which Seal will not even produce.
+        if (keyWrappingKey is not { Length: 32 })
+            throw new ArgumentException("key-wrapping key must be 32 bytes", nameof(keyWrappingKey));
+
         var envelope = JsonSerializer.Deserialize<Envelope>(envelopeBytes)
                        ?? throw new CryptographicException("malformed cse-v2 envelope");
         if (envelope.V != Scheme)
