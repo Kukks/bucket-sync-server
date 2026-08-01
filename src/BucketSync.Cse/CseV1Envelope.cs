@@ -32,20 +32,6 @@ public static class CseV1Envelope
         return Encoding.UTF8.GetBytes($"bucket-sync:{Scheme}:{key}");
     }
 
-    private sealed record Recipient(
-        [property: JsonPropertyName("type")] string Type,
-        [property: JsonPropertyName("wrappedDek")] byte[] WrappedDek,
-        [property: JsonPropertyName("nonce")] byte[] Nonce,
-        [property: JsonPropertyName("tag")] byte[] Tag);
-
-    private sealed record Envelope(
-        [property: JsonPropertyName("v")] string V,
-        [property: JsonPropertyName("alg")] string Alg,
-        [property: JsonPropertyName("recipients")] List<Recipient> Recipients,
-        [property: JsonPropertyName("iv")] byte[] Iv,
-        [property: JsonPropertyName("ct")] byte[] Ct,
-        [property: JsonPropertyName("tag")] byte[] Tag);
-
     /// <param name="key">
     /// The bucket key this value will be stored under (e.g. <c>"swap:abc"</c>). Bound into the
     /// data tag, so <see cref="Open"/> must be given the same key or it throws.
@@ -80,7 +66,7 @@ public static class CseV1Envelope
                 Recipients: new List<Recipient> { new("owner", wrappedDek, wrapNonce, wrapTag) },
                 Iv: iv, Ct: ct, Tag: dataTag);
 
-            return JsonSerializer.SerializeToUtf8Bytes(envelope);
+            return JsonSerializer.SerializeToUtf8Bytes(envelope, CseJsonContext.Default.Envelope);
         }
         finally
         {
@@ -102,7 +88,7 @@ public static class CseV1Envelope
         if (keyWrappingKey is not { Length: 32 })
             throw new ArgumentException("key-wrapping key must be 32 bytes", nameof(keyWrappingKey));
 
-        var envelope = JsonSerializer.Deserialize<Envelope>(envelopeBytes)
+        var envelope = JsonSerializer.Deserialize(envelopeBytes, CseJsonContext.Default.Envelope)
                        ?? throw new CryptographicException("malformed cse-v1 envelope");
         if (envelope.V != Scheme)
             throw new CryptographicException($"unexpected scheme: {envelope.V}");
@@ -127,3 +113,29 @@ public static class CseV1Envelope
         }
     }
 }
+
+internal sealed record Recipient(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("wrappedDek")] byte[] WrappedDek,
+    [property: JsonPropertyName("nonce")] byte[] Nonce,
+    [property: JsonPropertyName("tag")] byte[] Tag);
+
+internal sealed record Envelope(
+    [property: JsonPropertyName("v")] string V,
+    [property: JsonPropertyName("alg")] string Alg,
+    [property: JsonPropertyName("recipients")] List<Recipient> Recipients,
+    [property: JsonPropertyName("iv")] byte[] Iv,
+    [property: JsonPropertyName("ct")] byte[] Ct,
+    [property: JsonPropertyName("tag")] byte[] Tag);
+
+/// <summary>
+/// Source-generated JSON metadata for the envelope, so this library stays usable from a
+/// trimmed or NativeAOT client. Reflection-based serialization is the usual way a
+/// reference library like this one breaks in exactly the consumers it targets — C#
+/// wallets, which are the population most likely to trim.
+///
+/// The generated writer must produce byte-identical output to the documented wire format;
+/// the interop vector test is what proves it still does.
+/// </summary>
+[JsonSerializable(typeof(Envelope))]
+internal sealed partial class CseJsonContext : JsonSerializerContext;

@@ -4,6 +4,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+
+    <!-- This library is meant to be embedded by clients, and C# wallets are exactly the
+         population that trims. Enabling the analyzers means a future reflection-based
+         serialization call fails the build rather than a consumer's runtime. -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
 </Project>
