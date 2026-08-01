@@ -4,7 +4,7 @@ namespace BucketSync.Tests;
 
 public class SyncServiceStreamTests
 {
-    private static WriteOp Put(string k, long v, byte[] val) => new(k, v, "cse-v2", val, false);
+    private static WriteOp Put(string k, long v, byte[] val) => new(k, v, "cse-v1", val, false);
 
     private static async Task<SyncService> NewAsync(InMemoryBucketStore store, InProcChangeNotifier notifier)
     {

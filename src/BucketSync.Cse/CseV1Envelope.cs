@@ -6,20 +6,20 @@ using System.Text.Json.Serialization;
 namespace BucketSync.Cse;
 
 /// <summary>
-/// cse-v2 client-side encryption envelope (reference implementation).
+/// cse-v1 client-side encryption envelope (reference implementation).
 /// Data is sealed under a random per-record DEK (AES-256-GCM); the DEK is wrapped
 /// (also AES-256-GCM) to one or more recipients. Phase 1 wraps to the owner key only.
 /// The whole envelope is JSON, UTF-8 encoded — opaque to the server, which reads only the Scheme tag.
 ///
-/// The difference from cse-v1: the data encryption is bound to the bucket key it is
-/// stored under, via the GCM AAD. cse-v1 proved only that the bytes were produced by
-/// a KWK holder and had not been altered — not WHERE they belonged. A malicious server
-/// could therefore serve the ciphertext of one key in response to a read of another and
-/// the client would accept it. Binding the key makes a relocated envelope fail its tag.
+/// The data encryption is bound to the bucket key it is stored under, via the GCM AAD.
+/// Without that, the tag would prove only that the bytes were produced by a KWK holder
+/// and had not been altered — not WHERE they belonged — so a malicious server could
+/// serve the ciphertext of one key in response to a read of another and the client
+/// would accept it. Binding the key makes a relocated envelope fail its tag.
 /// </summary>
-public static class CseV2Envelope
+public static class CseV1Envelope
 {
-    public const string Scheme = "cse-v2";
+    public const string Scheme = "cse-v1";
 
     /// <summary>
     /// Associated data bound into the data-encryption tag: the scheme, domain-separated,
@@ -103,7 +103,7 @@ public static class CseV2Envelope
             throw new ArgumentException("key-wrapping key must be 32 bytes", nameof(keyWrappingKey));
 
         var envelope = JsonSerializer.Deserialize<Envelope>(envelopeBytes)
-                       ?? throw new CryptographicException("malformed cse-v2 envelope");
+                       ?? throw new CryptographicException("malformed cse-v1 envelope");
         if (envelope.V != Scheme)
             throw new CryptographicException($"unexpected scheme: {envelope.V}");
 

@@ -18,7 +18,7 @@ public class ChangesEndpointTests
         var before = DateTimeOffset.UtcNow.AddMinutes(-1);
         (await client.PostAsJsonAsync("/v1/bucket/commit", new CommitRequest(new[]
         {
-            new WriteOpDto("k", 0, "cse-v2", Convert.ToBase64String(new byte[] { 1 }), false)
+            new WriteOpDto("k", 0, "cse-v1", Convert.ToBase64String(new byte[] { 1 }), false)
         }))).EnsureSuccessStatusCode();
 
         // since a minute ago -> includes our commit

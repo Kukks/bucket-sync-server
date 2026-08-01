@@ -13,7 +13,7 @@ public class SyncServiceCommitTests
             => throw new NotSupportedException();
     }
 
-    private static WriteOp Put(string k, long v, byte[] val) => new(k, v, "cse-v2", val, false);
+    private static WriteOp Put(string k, long v, byte[] val) => new(k, v, "cse-v1", val, false);
 
     [Fact]
     public async Task Successful_commit_publishes_new_seq_once()

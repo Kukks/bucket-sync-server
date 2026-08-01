@@ -1,20 +1,16 @@
-# `cse-v2` envelope format
+# `cse-v1` envelope format
 
 Client-side encryption for bucket values. The server stores the envelope **opaquely** and never
-decrypts it — it only reads the entry's `scheme` tag (`"cse-v2"`). This doc is the wire format so
-non-C# clients can interoperate. Reference implementation: `src/BucketSync.Cse/CseV2Envelope.cs`.
+decrypts it — it only reads the entry's `scheme` tag (`"cse-v1"`). This doc is the wire format so
+non-C# clients can interoperate. Reference implementation: `src/BucketSync.Cse/CseV1Envelope.cs`.
 
-## What changed from `cse-v1`
+## Why the key binding
 
-`cse-v1` used no AAD, so its GCM tag proved only that the bytes came from a KWK holder and had not
-been altered — **not where they belonged**. A malicious or compromised server could therefore serve
-the ciphertext stored at one bucket key in answer to a read of another, and the client would accept
-it. Since an untrusted server is the whole premise of this design, that was a real gap.
-
-`cse-v2` binds the data encryption to the bucket key via the GCM AAD. A relocated envelope now fails
-its tag. The JSON shape is unchanged — AAD is never stored — but **v1 and v2 ciphertexts are not
-interchangeable**, which is why the scheme tag moves. A v1 envelope must be rejected by its `v` field
-rather than failing later with a confusing tag error.
+The data encryption is bound to the bucket key the value is stored under, via the GCM AAD. Without
+that, a GCM tag proves only that the bytes came from a KWK holder and had not been altered — **not
+where they belonged** — so a malicious or compromised server could serve the ciphertext stored at one
+bucket key in answer to a read of another, and the client would accept it. Since an untrusted server
+is the whole premise of this design, the envelope binds its key.
 
 Still **not** addressed: rollback. Versions are plaintext and server-assigned, so a server can serve
 an older ciphertext for the correct key. Binding a version would require knowing it at seal time,
@@ -35,7 +31,7 @@ which CAS decides at commit time. Treat freshness as unauthenticated.
 ## AAD
 
 ```
-AAD = UTF-8("bucket-sync:cse-v2:" + key)
+AAD = UTF-8("bucket-sync:cse-v1:" + key)
 ```
 
 where `key` is the bucket key the value is stored under, verbatim (e.g. `swap:abc`). The fixed prefix
@@ -46,15 +42,11 @@ Applied to the **data** encryption only. The DEK wrap is deliberately left unbou
 per record and worthless without the data tag, which is bound — so a relocated envelope already fails.
 One binding is one thing for every SDK to implement identically.
 
-> The KWK's HKDF label remains `bucket-sync:cse-v1:kwk`. It names a *key-derivation domain*, not the
-> envelope format; the KWK is the same key material under v2, and changing the label would rotate
-> every wallet's encryption key for no security gain.
-
 ## JSON shape
 
 ```json
 {
-  "v": "cse-v2",
+  "v": "cse-v1",
   "alg": "AES-256-GCM",
   "recipients": [
     { "type": "owner", "wrappedDek": "<b64>", "nonce": "<b64>", "tag": "<b64>" }
@@ -67,7 +59,7 @@ One binding is one thing for every SDK to implement identically.
 
 | Field | Type | Bytes | Meaning |
 |---|---|---|---|
-| `v` | string | — | Scheme tag, always `"cse-v2"`. |
+| `v` | string | — | Scheme tag, always `"cse-v1"`. |
 | `alg` | string | — | `"AES-256-GCM"` (data + key-wrap algorithm). |
 | `recipients[]` | array | — | DEK wrapped per recipient. Phase 1: exactly one, `type:"owner"`. |
 | `recipients[].type` | string | — | `"owner"` now; a TEE recipient is the Phase-2 (`ecdh-tee-v1`) seam. |
@@ -89,7 +81,7 @@ One binding is one thing for every SDK to implement identically.
 
 ## Open (envelope + KWK + key → plaintext)
 
-1. Parse JSON; require `v == "cse-v2"` (reject otherwise — this is what rejects a `cse-v1` envelope cleanly).
+1. Parse JSON; require `v == "cse-v1"` (reject otherwise).
 2. Pick the recipient with `type == "owner"`.
 3. `dek = AES-256-GCM.Decrypt(key=KWK, nonce=recipient.nonce, ciphertext=recipient.wrappedDek, tag=recipient.tag, aad=none)` — **throws on a wrong key or tampering** (GCM auth).
 4. `plaintext = AES-256-GCM.Decrypt(key=dek, nonce=iv, ciphertext=ct, tag=tag, aad=AAD(key))` — throws on tampering **or on a wrong key name**.
@@ -111,11 +103,11 @@ plaintext  {"id":"swap-interop","preimage":"deadbeef"}
 Envelope (base64 of the UTF-8 JSON bytes, i.e. exactly what goes in a commit op's `value`):
 
 ```
-eyJ2IjoiY3NlLXYyIiwiYWxnIjoiQUVTLTI1Ni1HQ00iLCJyZWNpcGllbnRzIjpbeyJ0eXBlIjoib3duZXIiLCJ3cmFwcGVk
-RGVrIjoiZEZyQVB4a05XTm9PVlZKdGRvYnR2ZDQxK0FLc3NVQmVPaDF0UTF6SWp1dz0iLCJub25jZSI6IkdmSjZURnovWnJp
-UkpSRVciLCJ0YWciOiIvSW82STVCWis5eXp1WkpncUdPV3N3PT0ifV0sIml2IjoiMGNqa0s3VTVyVXBKY0VzeSIsImN0Ijoi
-QUJMNTUvM1RGbWs4Z254bk5EeXZMZUE1a2UzZERZUkEzVW5HM1FiOVRBZ2tydzhKWTQ5SVBnR3JWdz09IiwidGFnIjoiNlZN
-Wm1GaFFNTUdpQ3orNnNhZUN3QT09In0=
+eyJ2IjoiY3NlLXYxIiwiYWxnIjoiQUVTLTI1Ni1HQ00iLCJyZWNpcGllbnRzIjpbeyJ0eXBlIjoib3duZXIiLCJ3cmFwcGVk
+RGVrIjoiZTNIa3lzcU5XMFNOd1BSQWpZY1Qzd044S29LQk5UR3gyZ2pOSGVjT0I0dz0iLCJub25jZSI6IndmK2xBRWc0Z1l2
+bFF0Z3YiLCJ0YWciOiI4WkJneVJxTTNHSDlNeGNodmRkNnJBPT0ifV0sIml2IjoiOG55NElBN2JGQlduRjNSYiIsImN0Ijoi
+eUl0TjBkeThzVVh4MXk1ZTJVTGhqL0tSRFpUcGx0cXhPK1NDek5zWlJyMHFiNkFRR1dxMzN1Y0lhQT09IiwidGFnIjoidEJZ
+Mk0xZ21pNGxTZTJVK3dEZUdMdz09In0=
 ```
 
 (Line-wrapped for readability — concatenate before decoding.) Opening it with `key = "contract:other"`
@@ -126,6 +118,6 @@ must **fail**; that is the binding working.
 - **Integrity / tamper-evidence** comes from GCM auth tags — flipping any ciphertext byte makes `Open` throw. There is no separate signature on the envelope.
 - **Key binding**: the data tag covers `AAD(key)`, so an envelope only opens under the bucket key it was sealed for. A server can still *return* the wrong record — nothing prevents that — but the client detects it, because it authenticates against the key it asked for. Detection, not prevention.
 - **Keys are not secret.** The server stores bucket keys in clear (it needs them for per-key CAS), and they are often structural — `contract:{script}` carries the script. Keys are metadata; only values are confidential.
-- **No rollback protection**: see [What changed](#what-changed-from-cse-v1). A server can still serve a stale-but-genuine envelope for the right key.
+- **No rollback protection**: see [Why the key binding](#why-the-key-binding). A server can still serve a stale-but-genuine envelope for the right key.
 - **DEK granularity** (per-record vs per-bucket) is a client choice — the server is agnostic; it only ever sees the opaque bytes.
 - **Forward path**: `ecdh-tee-v1` (Phase 2) adds a second `recipients[]` entry (the enclave's ECDH-wrapped DEK) so recovery is possible without the seed; the record shape doesn't change, so the server needs no migration. A TEE recipient wraps the same DEK, so the data AAD is unaffected.

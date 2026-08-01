@@ -15,7 +15,7 @@ domain-specific types — so treat that wallet framing as **one example client**
 
 Phase 1 **implemented** (see `docs/superpowers/plans/2026-06-17-bucket-sync-server-phase-1.md`):
 Postgres + in-memory sync engine (CAS + cursor + atomic batch + SSE), **pluggable auth schemes**
-(schnorr + passkey, behind `IAuthScheme`), `cse-v2` opaque envelopes (key-bound via GCM AAD). All tests green. Phase 2
+(schnorr + passkey, behind `IAuthScheme`), `cse-v1` opaque envelopes (key-bound via GCM AAD). All tests green. Phase 2
 (TEE/`ecdh-tee-v1` recovery) remains deferred behind the existing `IAuthScheme` / envelope-scheme seams.
 
 **Build & deploy (added after Phase 1, on `main`):** `Dockerfile` (framework-dependent) and
@@ -41,10 +41,10 @@ incremental bucket content-hash, `challenges` cleanup/index, `last_seen` write t
 
 ## Scope
 
-- **Phase 1 (build):** Postgres sync engine (CAS + cursor + atomic batch + SSE) + Schnorr challenge auth + `cse-v2` client-side-encrypted envelope.
+- **Phase 1 (build):** Postgres sync engine (CAS + cursor + atomic batch + SSE) + Schnorr challenge auth + `cse-v1` client-side-encrypted envelope.
 - **Deferred (do NOT build now):** [`ArkLabsHQ/enclave`](https://github.com/ArkLabsHQ/enclave) TEE integration (AWS Nitro) + ECDH `ecdh-tee-v1` + external-auth recovery; multi-node SSE fan-out (Redis/NATS); cross-client canonical schema; rate-limiting on `/v1/auth/challenge`.
 - **Rejected (do not reintroduce):** last-write-wins; the server exposing typed entity interfaces.
 
 ## Clients
 
-Any app that adopts the protocol is a client; the server is schema-agnostic and never sees plaintext. Client **identity is uniform**: secp256k1 / BIP-340 Schnorr / BIP-32. Each client owns its own key namespace + value format and runs the client-side envelope (reference: `docs/cse-v2.md`, `src/BucketSync.Cse`). Any sibling reference repos under `c:/git` are **read-only — DO NOT modify**.
+Any app that adopts the protocol is a client; the server is schema-agnostic and never sees plaintext. Client **identity is uniform**: secp256k1 / BIP-340 Schnorr / BIP-32. Each client owns its own key namespace + value format and runs the client-side envelope (reference: `docs/cse-v1.md`, `src/BucketSync.Cse`). Any sibling reference repos under `c:/git` are **read-only — DO NOT modify**.

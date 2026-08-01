@@ -9,7 +9,7 @@ public abstract class BucketChangesContractTests
 {
     protected string Bucket { get; } = $"b-changes-{Guid.NewGuid():N}";
     protected abstract Task<IBucketStore> NewStoreAsync(FakeTimeProvider time);
-    private static WriteOp Put(string k, byte[] v) => new(k, 0, "cse-v2", v, false);
+    private static WriteOp Put(string k, byte[] v) => new(k, 0, "cse-v1", v, false);
 
     [Fact]
     public async Task Changes_since_returns_only_entries_after_the_timestamp()
