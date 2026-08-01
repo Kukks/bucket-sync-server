@@ -21,19 +21,26 @@ public class CseV1EndToEndTests
         // Client seals a real envelope; the server only ever sees these opaque bytes.
         var kwk = RandomNumberGenerator.GetBytes(32); // key-wrapping key, distinct from the signing key
         var plaintext = System.Text.Encoding.UTF8.GetBytes("""{"vtxo":"abc","state":"settled"}""");
-        var envelope = CseV1Envelope.Seal(plaintext, kwk);
+        const string key = "vtxo:abc";
+        var envelope = CseV1Envelope.Seal(plaintext, kwk, key);
 
         var commit = await client.PostAsJsonAsync("/v1/bucket/commit",
-            new CommitRequest(new[] { new WriteOpDto("vtxo:abc", 0, CseV1Envelope.Scheme, Convert.ToBase64String(envelope), false) }));
+            new CommitRequest(new[] { new WriteOpDto(key, 0, CseV1Envelope.Scheme, Convert.ToBase64String(envelope), false) }));
         Assert.Equal(HttpStatusCode.OK, commit.StatusCode);
 
         // Read it back and decrypt — proves opaque storage round-trips end to end.
-        var entries = (await (await client.PostAsJsonAsync("/v1/bucket/get", new GetRequest(new[] { "vtxo:abc" })))
+        var entries = (await (await client.PostAsJsonAsync("/v1/bucket/get", new GetRequest(new[] { key })))
             .Content.ReadFromJsonAsync<EntriesResponse>())!;
         var entry = Assert.Single(entries.Entries);
         Assert.Equal("cse-v1", entry.Scheme);
 
         var storedEnvelope = Convert.FromBase64String(entry.Value);
-        Assert.Equal(plaintext, CseV1Envelope.Open(storedEnvelope, kwk));
+        Assert.Equal(plaintext, CseV1Envelope.Open(storedEnvelope, kwk, key));
+
+        // The envelope is bound to its bucket key: the same stored bytes served under a
+        // different key must not open, which is what stops a malicious server relocating
+        // a record between keys.
+        Assert.ThrowsAny<CryptographicException>(
+            () => CseV1Envelope.Open(storedEnvelope, kwk, "vtxo:other"));
     }
 }

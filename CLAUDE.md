@@ -15,7 +15,7 @@ domain-specific types — so treat that wallet framing as **one example client**
 
 Phase 1 **implemented** (see `docs/superpowers/plans/2026-06-17-bucket-sync-server-phase-1.md`):
 Postgres + in-memory sync engine (CAS + cursor + atomic batch + SSE), **pluggable auth schemes**
-(schnorr + passkey, behind `IAuthScheme`), `cse-v1` opaque envelopes. All tests green. Phase 2
+(schnorr + passkey, behind `IAuthScheme`), `cse-v1` opaque envelopes (key-bound via GCM AAD). All tests green. Phase 2
 (TEE/`ecdh-tee-v1` recovery) remains deferred behind the existing `IAuthScheme` / envelope-scheme seams.
 
 **Build & deploy (added after Phase 1, on `main`):** `Dockerfile` (framework-dependent) and

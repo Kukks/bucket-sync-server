@@ -91,7 +91,9 @@ so the document is produced at build instead.
 | GET | `/v1/bucket/changes?since=<rfc3339>&limit=M` | bearer | → `{entries[], nextSince, hasMore}` — time-based **audit** query (approximate; not a sync cursor) |
 | GET | `/v1/bucket/stream` | bearer | SSE; `Last-Event-ID: N` resumes; emits new `seq` values |
 
-`value` fields are base64 in JSON and **opaque** to the server. A reference client-side envelope library (`src/BucketSync.Cse`, `CseV1Envelope.Seal/Open`) produces these `cse-v1` values; the server runtime never references it. The wire format is documented in [`docs/cse-v1.md`](docs/cse-v1.md) for non-C# SDKs.
+`value` fields are base64 in JSON and **opaque** to the server. A reference client-side envelope library (`src/BucketSync.Cse`, `CseV1Envelope.Seal/Open`) produces these `cse-v1` values; the server runtime never references it. The wire format is documented in [`docs/cse-v1.md`](docs/cse-v1.md) for non-C# SDKs, along with a cross-language interop test vector.
+
+`cse-v1` binds each envelope to the bucket key it is stored under (GCM AAD). A server can still return one key's ciphertext for a read of another, but `Open` authenticates against the requested key and rejects it — the guarantee is client-side detection, not server-side prevention. Record **keys** are stored in clear (the server needs them for CAS), so treat them as metadata, not secrets.
 
 ### Auth — pluggable schemes
 
